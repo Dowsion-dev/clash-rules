@@ -1,0 +1,92 @@
+name: Add reject-exclude-xhs.mrs
+
+on:
+  # 主工作流跑完后自动执行，保证和 reject.mrs 同源同步
+  workflow_run:
+    workflows: ["Update MRS rules"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 与主工作流共用并发组，避免同时往 release 分支推送
+concurrency:
+  group: update-mrs
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout release branch
+        uses: actions/checkout@v4
+        with:
+          ref: release
+
+      - name: Prepare source list
+        run: |
+          set -euo pipefail
+          # 优先使用 release 分支里与 reject.mrs 同源的 sources/reject.txt
+          if [ -s sources/reject.txt ]; then
+            cp sources/reject.txt /tmp/reject.txt
+          else
+            curl -fsSL -o /tmp/reject.txt https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/reject.txt
+          fi
+          echo "source rules: $(($(wc -l < /tmp/reject.txt) - 1))"
+
+      - name: Filter Xiaohongshu domains
+        run: |
+          set -euo pipefail
+          # 如需一并排除更多域名，在括号里追加，例如 |xhspot\.com
+          XHS='(xiaohongshu\.com|xhscdn\.com|xhslink\.com|xhs\.cn|xiaohongshu\.net|xhscdn\.net|xhsstatic\.com)'
+          grep -E  "(^|[.'])${XHS}'" /tmp/reject.txt > /tmp/removed.txt || true
+          grep -vE "(^|[.'])${XHS}'" /tmp/reject.txt | sed -E "1d; s/^  - '(.*)'$/\1/" > /tmp/reject-exclude-xhs.txt
+          echo "removed: $(wc -l < /tmp/removed.txt)  kept: $(wc -l < /tmp/reject-exclude-xhs.txt)"
+          test -s /tmp/reject-exclude-xhs.txt
+          {
+            echo "### reject-exclude-xhs"
+            echo "- removed: $(wc -l < /tmp/removed.txt)"
+            echo "- kept: $(wc -l < /tmp/reject-exclude-xhs.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install mihomo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # 与 manifest 中记录的版本保持一致，取不到则用最新版
+          VER=$(python3 -c "import json;print(json.load(open('manifest.json')).get('mihomo_version',''))" 2>/dev/null || true)
+          if [ -z "$VER" ]; then
+            VER=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | python3 -c "import json,sys;print(json.load(sys.stdin)['tag_name'])")
+          fi
+          echo "mihomo $VER"
+          curl -fsSL -o /tmp/mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/${VER}/mihomo-linux-amd64-compatible-${VER}.gz"
+          gunzip -f /tmp/mihomo.gz && chmod +x /tmp/mihomo
+
+      - name: Convert to mrs and verify
+        run: |
+          set -euo pipefail
+          /tmp/mihomo convert-ruleset domain text /tmp/reject-exclude-xhs.txt reject-exclude-xhs.mrs
+          /tmp/mihomo convert-ruleset domain mrs reject-exclude-xhs.mrs /tmp/verify.txt
+          echo "mrs entries: $(wc -l < /tmp/verify.txt)"
+          if grep -qE "(^|\.)(xiaohongshu|xhscdn)\.com$" /tmp/verify.txt; then
+            echo "Xiaohongshu domains still present"; exit 1
+          fi
+
+      - name: Publish to release branch
+        run: |
+          set -euo pipefail
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add reject-exclude-xhs.mrs
+          if git diff --cached --quiet; then
+            echo 'No changes to publish.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -m 'Add/update reject-exclude-xhs.mrs'
+            git pull --rebase origin release
+            git push origin HEAD:refs/heads/release
+            echo 'Published reject-exclude-xhs.mrs to release.' >> "$GITHUB_STEP_SUMMARY"
+          fi
