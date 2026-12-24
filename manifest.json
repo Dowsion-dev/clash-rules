@@ -1,15 +1,15 @@
 {
   "upstream": "Loyalsoldier/clash-rules",
-  "upstream_commit": "59089fcd03b966eeb9292cd18c39445f1d10f3fe",
+  "upstream_commit": "30fbf8585645132258e97196428d88d73ec7d87e",
   "mihomo_version": "v1.19.30",
   "source_sha256": {
     "direct": "da8def7d58c393ac80795cc6ec00086c7022a40b90ac6c03e2b3dd3ad9fbf976",
-    "reject": "ae02bfb208f3ab150d9dc1137773a01703fd66d96235b7a1f93ea8fb202cedd3",
+    "reject": "2555ef747899cbc81d59a46139a0222a0693b697f42b2b7e2b2838c957e31c61",
     "cncidr": "f13cb031d35ecdc00ee5306e1631ed60b213053cc28646e4f229362c99e075a7"
   },
   "mrs_sha256": {
     "direct": "e4d4a3d27646168220c2fdf93a17233a92479d74999c3693561d052492abedf4",
-    "reject": "1e6a5b60496310594bf0d808dccb4165666e86a35702c943f5abe7d6c61bb8fd",
+    "reject": "e91d8bb10cef962701bd131cc3147aa03d6dd1647346487b0cf0f1dca085abfa",
     "cncidr": "aa4ca144d92cb78fe57d5dec51a18968e09513cbd56e525cb994808ab272eab7"
   }
 }
